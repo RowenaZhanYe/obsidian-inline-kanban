@@ -823,7 +823,7 @@ class InlineKanbanPlugin extends Plugin {
     this.addSettingTab(new InlineKanbanSettingTab(this.app, this));
 
     this.addCommand({
-      id: 'insert-inline-kanban',
+      id: 'insert-board',
       name: '插入内嵌看板代码块',
       editorCallback: (editor) => {
         editor.replaceSelection(
