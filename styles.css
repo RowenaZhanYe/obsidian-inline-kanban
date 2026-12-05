@@ -1,0 +1,452 @@
+/* Inline Kanban —— 尺寸对齐 obsidian-kanban（lane 272px / 卡片 .875rem / 4px 间距）
+   全部颜色走主题变量，跟随明暗主题。 */
+
+.inline-kanban-host {
+  margin: 0.5em 0;
+}
+
+.ikb-board {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 0 2px 4px;
+  scrollbar-width: thin;
+}
+
+.ikb-lane {
+  flex: 0 0 var(--ikb-lane-width, 272px);
+  max-width: var(--ikb-lane-width, 272px);
+  display: flex;
+  flex-direction: column;
+  max-height: var(--ikb-lane-max-height, 360px);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ikb-lane.ikb-over {
+  border-color: var(--text-error);
+}
+
+.ikb-lane-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  padding: 8px 8px 8px 12px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.ikb-lane-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: text;
+}
+
+.ikb-lane-count {
+  flex: 0 0 auto;
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ikb-lane.ikb-over .ikb-lane-count {
+  font-weight: 600;
+  color: var(--text-normal);
+  background: rgba(var(--background-modifier-error-rgb), 0.25);
+}
+
+.ikb-lane-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 2px 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-normal);
+  background: var(--background-primary);
+  border: 1px solid var(--interactive-accent);
+  border-radius: var(--radius-s, 4px);
+}
+
+.ikb-lane-del,
+.ikb-card-del {
+  flex: 0 0 auto;
+  opacity: 0;
+  cursor: pointer;
+  color: var(--text-faint);
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px 3px;
+  border-radius: 3px;
+  transition: opacity 0.12s ease;
+}
+
+.ikb-lane:hover .ikb-lane-del,
+.ikb-card:hover .ikb-card-del {
+  opacity: 1;
+}
+
+.ikb-lane-del:hover,
+.ikb-card-del:hover {
+  color: var(--text-error);
+  background: var(--background-modifier-hover);
+}
+
+.ikb-lane-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ikb-card {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 6px 8px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--input-radius, 6px);
+  cursor: grab;
+  font-size: 0.875rem;
+  line-height: var(--line-height-tight, 1.3);
+  color: var(--text-normal);
+  overflow: hidden;
+}
+
+.ikb-card:hover {
+  border-color: var(--background-modifier-border-hover);
+}
+
+.ikb-card.ikb-dragging {
+  opacity: 0.45;
+}
+
+.ikb-card.ikb-checked {
+  opacity: 0.6;
+}
+
+.ikb-card.ikb-checked .ikb-card-text {
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+}
+
+.ikb-card.ikb-due-over {
+  box-shadow: inset 3px 0 0 var(--color-red);
+}
+
+.ikb-card.ikb-due-today {
+  box-shadow: inset 3px 0 0 var(--color-orange);
+}
+
+.ikb-card.ikb-due-later {
+  box-shadow: inset 3px 0 0 var(--color-green);
+}
+
+.ikb-card.ikb-drop-before::before,
+.ikb-card.ikb-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--interactive-accent);
+}
+
+.ikb-card.ikb-drop-before::before {
+  top: -3px;
+}
+
+.ikb-card.ikb-drop-after::after {
+  bottom: -3px;
+}
+
+.ikb-card-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.ikb-check {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+  accent-color: var(--interactive-accent);
+  cursor: pointer;
+}
+
+.ikb-card-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.ikb-card-text p,
+.ikb-card-text ul,
+.ikb-card-text ol {
+  margin: 0;
+}
+
+.ikb-card-text img {
+  max-height: 120px;
+  width: auto;
+}
+
+.ikb-card-text a.internal-link,
+.ikb-card-text a.tag {
+  cursor: pointer;
+}
+
+.ikb-card-empty::after {
+  content: '（空卡片，双击编辑）';
+  color: var(--text-faint);
+}
+
+.ikb-no-check .ikb-card-row > .ikb-check {
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.ikb-no-check .ikb-card:hover > .ikb-card-row > .ikb-check {
+  opacity: 1;
+}
+
+/* 子任务 */
+.ikb-subtasks {
+  margin-top: 4px;
+}
+
+.ikb-sub-list {
+  list-style: none;
+  margin: 0;
+  padding-left: 0;
+}
+
+.ikb-sub-list .ikb-sub-list {
+  padding-left: 14px;
+}
+
+.ikb-sub-item {
+  margin: 0;
+}
+
+.ikb-sub-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 1px 0;
+  font-size: 0.82em;
+  color: var(--text-muted);
+}
+
+.ikb-sub-check {
+  flex: 0 0 auto;
+  margin: 2px 0 0;
+  width: 13px;
+  height: 13px;
+  accent-color: var(--interactive-accent);
+  cursor: pointer;
+}
+
+.ikb-sub-dot {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  line-height: 1.33;
+}
+
+.ikb-sub-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.ikb-sub-text > p,
+.ikb-sub-text > ul,
+.ikb-sub-text > ol {
+  margin: 0;
+}
+
+.ikb-sub-done {
+  text-decoration: line-through;
+  text-decoration-color: var(--text-faint);
+  opacity: 0.7;
+}
+
+.ikb-chip-tag {
+  color: var(--text-accent);
+}
+
+.ikb-editing::after {
+  content: none;
+}
+
+.ikb-card-meta {
+  display: inline-flex;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.ikb-chip {
+  padding: 0 4px;
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.ikb-card.ikb-due-over .ikb-chip {
+  color: var(--color-red);
+}
+
+.ikb-card.ikb-due-today .ikb-chip {
+  color: var(--color-orange);
+}
+
+.ikb-edit {
+  width: 100%;
+  min-height: 26px;
+  resize: none;
+  overflow: hidden;
+  padding: 2px 5px;
+  font-family: var(--font-text);
+  font-size: 0.875rem;
+  line-height: var(--line-height-tight, 1.3);
+  color: var(--text-normal);
+  background: var(--background-primary);
+  border: 1px solid var(--interactive-accent);
+  border-radius: var(--radius-s, 4px);
+}
+
+.ikb-lane-add {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  border-top: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ikb-lane-add:hover {
+  color: var(--interactive-accent);
+}
+
+.ikb-compose {
+  padding: 4px;
+}
+
+.ikb-add-lane {
+  flex: 0 0 120px;
+  padding: 10px 8px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ikb-add-lane:hover {
+  color: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+}
+
+.ikb-empty {
+  padding: 10px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.ikb-btn {
+  margin-top: 6px;
+  padding: 4px 10px;
+  font-size: 0.8rem;
+  color: var(--text-normal);
+  background: var(--interactive-normal);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.ikb-btn:hover {
+  background: var(--interactive-hover);
+}
+
+@media (max-width: 640px) {
+  .ikb-lane {
+    flex-basis: 220px;
+    max-width: 220px;
+  }
+}
+
+/* ---- 压制主题对块内元素的干扰 ----
+   Obsidian 的预览根节点带 .markdown-rendered 类，它的 p / input[type=checkbox]
+   规则会命中看板内部，导致卡片被段落间距撑高、复选框被挤开。这里提高特异性并加权重。 */
+
+.inline-kanban-host .ikb-card-text {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.inline-kanban-host .ikb-sub-text {
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.inline-kanban-host .ikb-card-text > *,
+.inline-kanban-host .ikb-sub-text > * {
+  margin-block: 0 !important;
+  margin-inline-start: 0 !important;
+  margin-inline-end: 0 !important;
+}
+
+.inline-kanban-host .ikb-card-text p,
+.inline-kanban-host .ikb-sub-text p {
+  margin: 0 !important;
+  line-height: 1.4;
+  text-indent: 0;
+}
+
+.inline-kanban-host .ikb-card-text h1,
+.inline-kanban-host .ikb-card-text h2,
+.inline-kanban-host .ikb-card-text h3,
+.inline-kanban-host .ikb-sub-text h1,
+.inline-kanban-host .ikb-sub-text h2,
+.inline-kanban-host .ikb-sub-text h3 {
+  margin: 0 !important;
+  font-size: 1em !important;
+  line-height: 1.4;
+}
+
+.inline-kanban-host input.ikb-check {
+  flex: 0 0 auto;
+  width: 15px !important;
+  height: 15px !important;
+  min-width: 15px;
+  margin: 2px 0 0 0 !important;
+  padding: 0 !important;
+  vertical-align: top;
+}
+
+.inline-kanban-host .ikb-sub-row input.ikb-check {
+  width: 13px !important;
+  height: 13px !important;
+  min-width: 13px;
+}
