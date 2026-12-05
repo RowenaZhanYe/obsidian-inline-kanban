@@ -1,9 +1,9 @@
 {
   "id": "inline-kanban",
   "name": "Inline Kanban",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "minAppVersion": "1.4.0",
-  "description": "在普通 Markdown 笔记里用 kanban 代码块渲染可拖拽看板，文件始终是纯 md。",
+  "description": "Render a kanban board inside a normal Markdown note from a code block. The file stays plain md.",
   "author": "rowena",
   "isDesktopOnly": false
 }
