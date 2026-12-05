@@ -19,7 +19,7 @@
   max-width: var(--ikb-lane-width, 272px);
   display: flex;
   flex-direction: column;
-  max-height: var(--ikb-lane-max-height, 360px);
+  max-height: var(--ikb-lane-max-height, none);
   background: var(--background-secondary);
   border: 1px solid var(--background-modifier-border);
   border-radius: 6px;
