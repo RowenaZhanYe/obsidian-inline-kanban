@@ -11,7 +11,6 @@
   gap: 10px;
   overflow-x: auto;
   padding: 0 2px 4px;
-  scrollbar-width: thin;
 }
 
 .ikb-lane {
@@ -149,7 +148,6 @@
 
 .ikb-card.ikb-checked .ikb-card-text {
   text-decoration: line-through;
-  text-decoration-color: var(--text-faint);
 }
 
 .ikb-card.ikb-due-over {
@@ -289,7 +287,6 @@
 
 .ikb-sub-done {
   text-decoration: line-through;
-  text-decoration-color: var(--text-faint);
   opacity: 0.7;
 }
 
@@ -404,56 +401,60 @@
 }
 
 /* ---- 压制主题对块内元素的干扰 ----
-   Obsidian 的预览根节点带 .markdown-rendered 类，它的 p / input[type=checkbox]
-   规则会命中看板内部，导致卡片被段落间距撑高、复选框被挤开。这里提高特异性并加权重。 */
+   Obsidian 的预览根节点带 .markdown-rendered 类，它的 p 与 input[type=checkbox]
+   规则会命中看板内部。这里用重复类名提高特异性来覆盖。 */
 
-.inline-kanban-host .ikb-card-text {
+.inline-kanban-host.inline-kanban-host .ikb-card-text {
   font-size: 0.875rem;
   line-height: 1.4;
 }
 
-.inline-kanban-host .ikb-sub-text {
+.inline-kanban-host.inline-kanban-host .ikb-sub-text {
   font-size: 0.8rem;
   line-height: 1.4;
 }
 
-.inline-kanban-host .ikb-card-text > *,
-.inline-kanban-host .ikb-sub-text > * {
-  margin-block: 0 !important;
-  margin-inline-start: 0 !important;
-  margin-inline-end: 0 !important;
+.inline-kanban-host.inline-kanban-host .ikb-card-text > *,
+.inline-kanban-host.inline-kanban-host .ikb-sub-text > * {
+  margin-block: 0;
+  margin-inline: 0;
 }
 
-.inline-kanban-host .ikb-card-text p,
-.inline-kanban-host .ikb-sub-text p {
-  margin: 0 !important;
-  line-height: 1.4;
-  text-indent: 0;
-}
-
-.inline-kanban-host .ikb-card-text h1,
-.inline-kanban-host .ikb-card-text h2,
-.inline-kanban-host .ikb-card-text h3,
-.inline-kanban-host .ikb-sub-text h1,
-.inline-kanban-host .ikb-sub-text h2,
-.inline-kanban-host .ikb-sub-text h3 {
-  margin: 0 !important;
-  font-size: 1em !important;
+.inline-kanban-host.inline-kanban-host .ikb-card-text p,
+.inline-kanban-host.inline-kanban-host .ikb-sub-text p {
+  margin: 0;
   line-height: 1.4;
 }
 
-.inline-kanban-host input.ikb-check {
+.inline-kanban-host.inline-kanban-host .ikb-card-text h1,
+.inline-kanban-host.inline-kanban-host .ikb-card-text h2,
+.inline-kanban-host.inline-kanban-host .ikb-card-text h3,
+.inline-kanban-host.inline-kanban-host .ikb-card-text h4,
+.inline-kanban-host.inline-kanban-host .ikb-card-text h5,
+.inline-kanban-host.inline-kanban-host .ikb-card-text h6,
+.inline-kanban-host.inline-kanban-host .ikb-sub-text h1,
+.inline-kanban-host.inline-kanban-host .ikb-sub-text h2,
+.inline-kanban-host.inline-kanban-host .ikb-sub-text h3,
+.inline-kanban-host.inline-kanban-host .ikb-sub-text h4,
+.inline-kanban-host.inline-kanban-host .ikb-sub-text h5,
+.inline-kanban-host.inline-kanban-host .ikb-sub-text h6 {
+  margin: 0;
+  font-size: 1em;
+  line-height: 1.4;
+}
+
+.inline-kanban-host.inline-kanban-host input.ikb-check {
   flex: 0 0 auto;
-  width: 15px !important;
-  height: 15px !important;
+  width: 15px;
+  height: 15px;
   min-width: 15px;
-  margin: 2px 0 0 0 !important;
-  padding: 0 !important;
+  margin: 2px 0 0 0;
+  padding: 0;
   vertical-align: top;
 }
 
-.inline-kanban-host .ikb-sub-row input.ikb-check {
-  width: 13px !important;
-  height: 13px !important;
+.inline-kanban-host.inline-kanban-host .ikb-sub-row input.ikb-check {
+  width: 13px;
+  height: 13px;
   min-width: 13px;
 }

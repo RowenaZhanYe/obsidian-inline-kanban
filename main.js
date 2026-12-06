@@ -229,12 +229,23 @@ function findBlockBySource(fileLines, sourceLines) {
   return null;
 }
 
-async function commitBlock(plugin, ctx, el, source, mutate) {
-  const info = ctx.getSectionInfo(el);
-  if (!info) {
-    new Notice('内嵌看板：当前视图无法写回（只读或导出视图）');
-    return false;
+/**
+ * 找到当前块在文件里的行区间。
+ * getSectionInfo 在实时预览里经常返回 null 或返回整段而不是围栏，所以不能只依赖它：
+ * 先试着用它给的行号，再校验内容是否与本块源码一致；对不上就在全文里按源码精确匹配。
+ */
+function resolveRange(fileLines, info, sourceLines) {
+  if (info) {
+    const r = locateBlock(fileLines, info);
+    if (r) {
+      const cur = fileLines.slice(r.contentStart, r.contentEnd);
+      if (cur.join('\n') === sourceLines.join('\n')) return r;
+    }
   }
+  return findBlockBySource(fileLines, sourceLines);
+}
+
+async function commitBlock(plugin, ctx, el, source, mutate) {
   const file = plugin.app.vault.getAbstractFileByPath(ctx.sourcePath);
   if (!(file instanceof TFile)) {
     new Notice('内嵌看板：找不到源文件');
@@ -242,19 +253,15 @@ async function commitBlock(plugin, ctx, el, source, mutate) {
   }
 
   const sourceLines = toLines(source);
+  const info = ctx.getSectionInfo(el);
   let changed = false;
+  let located = false;
 
   await plugin.app.vault.process(file, (raw) => {
     const fileLines = toLines(raw);
-    let range = locateBlock(fileLines, info);
+    const range = resolveRange(fileLines, info, sourceLines);
     if (!range) return raw;
-
-    const current = fileLines.slice(range.contentStart, range.contentEnd);
-    if (current.join('\n') !== sourceLines.join('\n')) {
-      const alt = findBlockBySource(fileLines, sourceLines);
-      if (!alt) return raw;
-      range = alt;
-    }
+    located = true;
 
     const content = fileLines.slice(range.contentStart, range.contentEnd);
     const next = mutate(content.slice());
@@ -269,6 +276,9 @@ async function commitBlock(plugin, ctx, el, source, mutate) {
     ].join('\n');
   });
 
+  if (!located) {
+    new Notice('内嵌看板：没定位到这个代码块，写回失败。请切换一次视图后重试。');
+  }
   return changed;
 }
 
@@ -431,12 +441,13 @@ function buildCard(plugin, ctx, el, source, lane, item, itemIdx) {
     cb.addEventListener('click', (ev) => ev.stopPropagation());
     cb.addEventListener('change', async () => {
       const target = cb.checked;
-      await mutateBoard(plugin, ctx, el, source, (lines) => {
+      const ok = await mutateBoard(plugin, ctx, el, source, (lines) => {
         const m = (lines[item.startIdx] || '').match(CARD_RE);
         if (!m) return lines;
         lines[item.startIdx] = `${m[1]} [${target ? 'x' : ' '}]${m[3] ? ' ' + m[3] : ''}`;
         return lines;
       });
+      if (!ok) cb.checked = !target;
     });
   }
 
@@ -512,12 +523,13 @@ function renderSubtree(plugin, ctx, el, source, host, nodes) {
       cb.addEventListener('click', (ev) => ev.stopPropagation());
       cb.addEventListener('change', async () => {
         const target = cb.checked;
-        await mutateBoard(plugin, ctx, el, source, (lines) => {
+        const ok = await mutateBoard(plugin, ctx, el, source, (lines) => {
           const m = (lines[node.lineIdx] || '').match(SUB_TASK_RE);
           if (!m) return lines;
           lines[node.lineIdx] = `${m[1]}- [${target ? 'x' : ' '}]${m[3] ? ' ' + m[3] : ''}`;
           return lines;
         });
+        if (!ok) cb.checked = !target;
       });
     } else if (node.kind === 'bullet') {
       row.createSpan({ cls: 'ikb-sub-dot', text: '·' });
@@ -817,7 +829,15 @@ class InlineKanbanPlugin extends Plugin {
   async onload() {
     await this.loadSettings();
 
-    const handler = (source, el, ctx) => renderBoard(this, source, el, ctx);
+    const handler = (source, el, ctx) => {
+      try {
+        renderBoard(this, source, el, ctx);
+      } catch (e) {
+        console.error('[inline-kanban] render failed', e);
+        el.empty();
+        el.createDiv({ cls: 'ikb-empty', text: '内嵌看板渲染出错：' + (e && e.message ? e.message : e) });
+      }
+    };
     this.registerMarkdownCodeBlockProcessor('kanban', handler);
     this.registerMarkdownCodeBlockProcessor('ikb', handler);
 
