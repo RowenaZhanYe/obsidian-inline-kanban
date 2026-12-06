@@ -299,7 +299,8 @@ function renderMarkdown(plugin, text, target, ctx) {
 }
 
 function looksLikeMarkdown(s) {
-  return /(\*\*|__|~~|`|\[\[|\[[^\]]*\]\(|^#{1,6}\s)/.test(s);
+  // 覆盖常用内联语法：粗体/斜体/删除线/高亮/行内代码/双链/链接/标题/公式/引用/表格
+  return /(\*\*|__|~~|==|`|\[\[|\[[^\]]*\]\(|^#{1,6}\s|\$[^$\n]+\$|\*[^*\s]|_[^_\s]|^\s*>|\|)/.test(s);
 }
 
 function renderBoard(plugin, source, el, ctx) {
@@ -456,6 +457,16 @@ function buildCard(plugin, ctx, el, source, lane, item, itemIdx) {
     beginCardEdit(plugin, ctx, el, source, item, textEl);
   });
 
+  const del = row.createDiv({ cls: 'ikb-card-del', text: '×', attr: { 'aria-label': '删除卡片' } });
+  del.addEventListener('click', async (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    await mutateBoard(plugin, ctx, el, source, (lines) => {
+      lines.splice(item.startIdx, item.endIdx - item.startIdx);
+      return lines;
+    });
+  });
+
   if (item.children.length) {
     const sub = card.createDiv({ cls: 'ikb-subtasks' });
     renderSubtree(plugin, ctx, el, source, sub, item.children);
@@ -468,16 +479,6 @@ function buildCard(plugin, ctx, el, source, lane, item, itemIdx) {
     const meta = card.createDiv({ cls: 'ikb-card-meta' });
     footerBits.forEach((b) => meta.createDiv({ cls: b.cls, text: b.text }));
   }
-
-  const del = card.createDiv({ cls: 'ikb-card-del', text: '×', attr: { 'aria-label': '删除卡片' } });
-  del.addEventListener('click', async (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    await mutateBoard(plugin, ctx, el, source, (lines) => {
-      lines.splice(item.startIdx, item.endIdx - item.startIdx);
-      return lines;
-    });
-  });
 
   card.addEventListener('dragstart', (ev) => {
     dragging = { laneIndex: lane.index, itemIndex: itemIdx, source };

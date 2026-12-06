@@ -97,6 +97,13 @@
   opacity: 1;
 }
 
+/* 卡片上的 × 跟复选框、正文同一行，靠右 */
+.ikb-card .ikb-card-del {
+  align-self: flex-start;
+  margin-inline-start: 2px;
+  margin-top: -1px;
+}
+
 .ikb-lane-del:hover,
 .ikb-card-del:hover {
   color: var(--text-error);
