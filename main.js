@@ -9,7 +9,7 @@
  * 3. 不做 DOM 缓存，每次渲染都从源码重新解析，避免状态漂移。
  */
 
-const { Plugin, PluginSettingTab, Setting, MarkdownRenderer, TFile, Notice } = require('obsidian');
+const { Plugin, PluginSettingTab, Setting, MarkdownRenderer, TFile, Notice, MarkdownView } = require('obsidian');
 
 const LANE_RE = /^##[ \t]+(.*?)[ \t]*$/;
 const CARD_RE = /^([-*+])[ \t]+\[(.)\][ \t]*(.*)$/;
@@ -823,6 +823,56 @@ class InlineKanbanSettingTab extends PluginSettingTab {
   }
 }
 
+
+/* --------------------------------------------------- 代码块内的回车行为 */
+
+/**
+ * 向上找最近的一条围栏：
+ * 带语言（```kanban）说明光标在这个块内部，裸围栏（```）说明已经出了块。
+ */
+function boardFenceAt(editor, line) {
+  for (let i = line; i >= 0; i--) {
+    const text = editor.getLine(i) || '';
+    const m = text.match(/^[ \t]{0,3}(`{3,}|~{3,})(.*)$/);
+    if (!m) continue;
+    const lang = m[2].trim().split(/\s+/)[0].toLowerCase();
+    return lang;
+  }
+  return '';
+}
+
+/**
+ * 在看板代码块里按回车时，只换行 + 复制当前行的前导空白，
+ * 不续写列表符号、不额外缩进，层级完全由用户自己敲。
+ */
+function handleBoardEnter(plugin, ev) {
+  if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
+  if (ev.shiftKey || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+  const view = plugin.app.workspace.getActiveViewOfType(MarkdownView);
+  if (!view || !view.editor) return;
+  if (!view.containerEl.contains(ev.target)) return;
+
+  const editor = view.editor;
+  if (editor.somethingSelected && editor.somethingSelected()) return;
+
+  const cur = editor.getCursor();
+  if (!cur || typeof cur.line !== 'number') return;
+
+  const lang = boardFenceAt(editor, cur.line);
+  if (lang !== 'kanban' && lang !== 'ikb') return;
+
+  ev.preventDefault();
+  ev.stopPropagation();
+
+  const lineText = editor.getLine(cur.line) || '';
+  const trimmedEnd = lineText.replace(/[ \t]+$/, '').length;
+  // 只有光标在行尾时才沿用本行缩进；在行中间回车按普通换行处理
+  const indent = cur.ch >= trimmedEnd ? (lineText.match(/^[ \t]*/) || [''])[0] : '';
+  editor.replaceRange('\n' + indent, { line: cur.line, ch: cur.ch });
+  editor.setCursor({ line: cur.line + 1, ch: indent.length });
+}
+
 /* ------------------------------------------------------------- 插件 */
 
 class InlineKanbanPlugin extends Plugin {
@@ -842,6 +892,9 @@ class InlineKanbanPlugin extends Plugin {
     this.registerMarkdownCodeBlockProcessor('ikb', handler);
 
     this.addSettingTab(new InlineKanbanSettingTab(this.app, this));
+
+    // 看板代码块里的回车：只换行，不自动缩进/续写列表
+    this.registerDomEvent(document, 'keydown', (ev) => handleBoardEnter(this, ev), true);
 
     this.addCommand({
       id: 'insert-board',
@@ -886,4 +939,5 @@ module.exports.__test = {
   findDate,
   dueClass,
   isFence,
+  boardFenceAt,
 };
