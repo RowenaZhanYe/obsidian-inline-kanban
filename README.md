@@ -32,6 +32,7 @@ Most kanban plugins take over a whole file: the board is the file. Inline Kanban
 - `## Heading` starts a lane. Append `(3)` to set a work-in-progress limit.
 - `- [ ] text` is a card. `- [x]` is a completed card.
 - Indented `- [ ]` items under a card become nested sub-tasks with their own checkboxes.
+- Inside the block, `Enter` only breaks the line and `Tab` / `Shift + Tab` indent or outdent by exactly one level, so a four-level tree stays aligned. The indentation unit (tab, 2 or 4 spaces) is detected per block and can be pinned in the settings.
 - A due date can be written as `@{2026-12-08}`, `[due:: 2026-12-08]` or `📅 2026-12-08`. Cards get a date chip and a coloured left edge for overdue / today / later.
 
 ## Interactions
@@ -44,6 +45,7 @@ Most kanban plugins take over a whole file: the board is the file. Inline Kanban
 | Add a card | `+ New card` at the bottom of a lane |
 | Delete a card or lane | The `×` that appears on hover |
 | Rename a lane | Click its title |
+| Repair messy indentation | Command palette → `Inline Kanban: 规范化当前文件里看板的缩进` |
 
 Every action rewrites only the lines inside the code block. Nothing outside the fence is touched.
 
@@ -57,6 +59,7 @@ Settings → Community plugins → Inline Kanban:
 - New cards at top / bottom of a lane
 - New line trigger (`Enter` or `Shift + Enter`)
 - Move tags to the card footer
+- Sub-task indent unit (auto / tab / 2 spaces / 4 spaces)
 
 ## Installation
 

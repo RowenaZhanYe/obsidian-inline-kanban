@@ -19,6 +19,8 @@ const LIMIT_RE = /^(.*?)[ \t]*\((\d+)\)$/;
 const SUB_TASK_RE = /^([ \t]*)[-*+][ \t]+\[(.)\][ \t]*(.*)$/;
 const SUB_BULLET_RE = /^([ \t]*)[-*+][ \t]+(.*)$/;
 
+const TAB_SIZE = 4;
+
 const DATE_RES = [
   /@\{(\d{4}-\d{2}-\d{2})\}/,
   /\[due::\s*(\d{4}-\d{2}-\d{2})\]/,
@@ -34,6 +36,7 @@ const DEFAULT_SETTINGS = {
   prependNewCards: false,
   newLineTrigger: 'shift',
   moveTagsToFooter: false,
+  indentUnit: 'auto',
 };
 
 /* ---------------------------------------------------------------- 解析 */
@@ -42,9 +45,94 @@ function isFence(line) {
   return /^[ \t]{0,3}(`{3,}|~{3,})/.test(line || '');
 }
 
+/* ------------------------------------------------------- 缩进度量与规范化 */
+
+/** 行首空白字符串 */
+function leading(str) {
+  return (String(str || '').match(/^[ \t]*/) || [''])[0];
+}
+
+/**
+ * 行首空白的视觉列宽。
+ * tab 必须按制表位推进（而不是当成固定 4 个空格），
+ * 否则「空格 + tab」这种混写会少算列宽，深层子任务就会和上一层挤在同一级。
+ */
+function indentWidth(str) {
+  let col = 0;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === ' ') col += 1;
+    else if (ch === '\t') col += TAB_SIZE - (col % TAB_SIZE);
+    else break;
+  }
+  return col;
+}
+
+/** 一个缩进层级对应的空白 */
+function canonicalIndent(style, depth) {
+  if (!depth || depth < 1) return '';
+  const st = style || { useTabs: true, size: TAB_SIZE };
+  return st.useTabs ? '\t'.repeat(depth) : ' '.repeat(st.size * depth);
+}
+
+/**
+ * 推断一个看板块的缩进风格：用 tab 还是空格、一层占几列。
+ * 层级换算、Tab 缩进、规范化命令都以这个单位为准。
+ */
+function detectIndentStyle(lines) {
+  let tabs = 0;
+  let spaces = 0;
+  const deltas = new Map();
+  let prev = null;
+
+  (lines || []).forEach((line) => {
+    if (!String(line).trim()) {
+      prev = null;
+      return;
+    }
+    const lead = leading(line);
+    if (!lead) {
+      prev = 0;
+      return;
+    }
+    if (lead[0] === '\t') tabs += 1;
+    else spaces += 1;
+    const w = indentWidth(lead);
+    if (prev != null && w > prev) {
+      const d = w - prev;
+      deltas.set(d, (deltas.get(d) || 0) + 1);
+    }
+    prev = w;
+  });
+
+  const useTabs = tabs > spaces;
+  let size = TAB_SIZE;
+  let best = 0;
+  deltas.forEach((n, d) => {
+    if (d < 1 || d > 8) return;
+    if (n > best || (n === best && d < size)) {
+      size = d;
+      best = n;
+    }
+  });
+  if (useTabs) size = TAB_SIZE;
+  return { useTabs, size };
+}
+
+/** 设置项 indentUnit 覆盖自动推断 */
+function resolveStyle(plugin, detected) {
+  const pref = (plugin && plugin.settings && plugin.settings.indentUnit) || 'auto';
+  if (pref === 'tab') return { useTabs: true, size: TAB_SIZE };
+  if (pref === '2') return { useTabs: false, size: 2 };
+  if (pref === '4') return { useTabs: false, size: 4 };
+  return detected || { useTabs: true, size: TAB_SIZE };
+}
+
 function parseBoard(source) {
   const lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
   const lanes = [];
+  const style = detectIndentStyle(lines);
   let current = null;
 
   for (let i = 0; i < lines.length; i++) {
@@ -70,8 +158,22 @@ function parseBoard(source) {
     const bullet = line.match(BULLET_RE);
     if (!bullet) continue;
 
+    // 卡片正文 = 紧随其后的缩进行；中间允许夹空行（深度层级里常用来分组），
+    // 否则一个空行就会把后面整段子任务从看板上抹掉。
     let end = i + 1;
-    while (end < lines.length && INDENT_RE.test(lines[end]) && !LANE_RE.test(lines[end])) {
+    while (end < lines.length) {
+      const next = lines[end];
+      if (LANE_RE.test(next)) break;
+      if (next.trim() === '') {
+        let k = end + 1;
+        while (k < lines.length && lines[k].trim() === '') k++;
+        if (k < lines.length && INDENT_RE.test(lines[k]) && !LANE_RE.test(lines[k])) {
+          end = k;
+          continue;
+        }
+        break;
+      }
+      if (!INDENT_RE.test(next)) break;
       end++;
     }
 
@@ -84,16 +186,24 @@ function parseBoard(source) {
       checked: card ? card[2].toLowerCase() === 'x' : false,
       text: card ? card[3] : bullet[2],
       raw: line,
-      children: parseChildren(lines, i, end),
+      children: parseChildren(lines, i, end, style),
     });
     i = end - 1;
   }
 
-  return { lines, lanes };
+  return { lines, lanes, style };
 }
 
-/** 把卡片下面的缩进行解析成嵌套的子任务树 */
-function parseChildren(lines, startIdx, endIdx) {
+/**
+ * 把卡片下面的缩进行解析成嵌套的子任务树。
+ *
+ * 层级不按「和上一个兄弟差多少」判断，而是先按块内缩进单位把列宽量化成整数层级，
+ * 再比较层级大小。这样「tab + 2 空格」这类混写（10 列夹在 8、12 之间）落在哪一层
+ * 就只取决于它自身的列宽，不会因为前后文顺序不同而在第 3、4 层出现层级漂移。
+ */
+function parseChildren(lines, startIdx, endIdx, style) {
+  const st = style || { useTabs: true, size: TAB_SIZE };
+  const unit = st.size > 0 ? st.size : TAB_SIZE;
   const roots = [];
   const stack = [];
 
@@ -101,20 +211,26 @@ function parseChildren(lines, startIdx, endIdx) {
     const line = lines[i];
     if (!line.trim()) continue;
 
-    const indent = (line.match(/^[ \t]*/) || [''])[0].replace(/\t/g, '    ').length;
+    const indent = indentWidth(leading(line));
     const task = line.match(SUB_TASK_RE);
     const bullet = !task ? line.match(SUB_BULLET_RE) : null;
 
     const node = task
-      ? { kind: 'task', checked: task[2].toLowerCase() === 'x', text: task[3], lineIdx: i, indent, children: [] }
+      ? { kind: 'task', checked: task[2].toLowerCase() === 'x', text: task[3], lineIdx: i, indent, depth: 0, children: [] }
       : bullet
-        ? { kind: 'bullet', text: bullet[2], lineIdx: i, indent, children: [] }
-        : { kind: 'text', text: line.trim(), lineIdx: i, indent, children: [] };
+        ? { kind: 'bullet', text: bullet[2], lineIdx: i, indent, depth: 0, children: [] }
+        : { kind: 'text', text: line.trim(), lineIdx: i, indent, depth: 0, children: [] };
 
-    while (stack.length && indent <= stack[stack.length - 1].indent) stack.pop();
-    if (stack.length) stack[stack.length - 1].node.children.push(node);
+    // 先按块内单位把列宽量化成层级：10 列在 4 列单位下就是第 3 层，
+    // 不会因为「比上一个兄弟少 2 列」被误判成同层或上一层。
+    const level = Math.max(0, Math.round(indent / unit));
+    while (stack.length && stack[stack.length - 1].level >= level) stack.pop();
+
+    const parent = stack.length ? stack[stack.length - 1] : null;
+    node.depth = parent ? parent.node.depth + 1 : 0;
+    if (parent) parent.node.children.push(node);
     else roots.push(node);
-    stack.push({ indent, node });
+    stack.push({ level, node });
   }
 
   return roots;
@@ -612,9 +728,17 @@ function beginCardEdit(plugin, ctx, el, source, item, textEl) {
       renderBoard(plugin, source, el, ctx);
       return;
     }
+    const style = resolveStyle(plugin, parseBoard(source).style);
     const parts = value.split('\n');
     const first = (parts.shift() || '').trim();
-    const rest = parts.filter((s) => s.trim() !== '').map((s) => '  ' + s.trim());
+    // 保留用户在编辑框里自己敲出的层级：按块内缩进单位换算成规范层级，
+    // 旧实现把每一行都压成固定的两级空格，多行卡片保存一次就把子树拍平了。
+    const rest = parts
+      .filter((s) => s.trim() !== '')
+      .map((s) => {
+        const depth = Math.max(1, Math.round(indentWidth(leading(s)) / style.size));
+        return canonicalIndent(style, depth) + s.trim();
+      });
     const changed = await mutateBoard(plugin, ctx, el, source, (lines) => {
       const m = (lines[item.startIdx] || '').match(CARD_RE);
       if (!m) return lines;
@@ -815,6 +939,22 @@ class InlineKanbanSettingTab extends PluginSettingTab {
         })
       );
 
+    new Setting(containerEl)
+      .setName('子任务缩进单位')
+      .setDesc('代码块里 Tab / Shift+Tab 与「规范化缩进」使用的单位。自动 = 按块内已有缩进推断。')
+      .addDropdown((d) =>
+        d
+          .addOption('auto', '自动')
+          .addOption('tab', 'Tab')
+          .addOption('2', '2 空格')
+          .addOption('4', '4 空格')
+          .setValue(s.indentUnit || 'auto')
+          .onChange(async (v) => {
+            s.indentUnit = v;
+            await save();
+          })
+      );
+
     containerEl.createEl('h3', { text: '与 obsidian-kanban 的差异' });
     containerEl.createEl('p', {
       cls: 'setting-item-description',
@@ -841,36 +981,142 @@ function boardFenceAt(editor, line) {
   return '';
 }
 
+/** 光标所在看板块的缩进风格（设置项可覆盖自动推断的结果） */
+function styleForBlock(plugin, editor, line) {
+  let start = line;
+  while (start >= 0) {
+    if (isFence(editor.getLine(start) || '')) break;
+    start--;
+  }
+  if (start < 0) return resolveStyle(plugin, null);
+
+  const body = [];
+  for (let i = start + 1; i < editor.lineCount(); i++) {
+    if (isFence(editor.getLine(i) || '')) break;
+    body.push(editor.getLine(i) || '');
+  }
+  return resolveStyle(plugin, detectIndentStyle(body));
+}
+
 /**
- * 在看板代码块里按回车时，只换行 + 复制当前行的前导空白，
- * 不续写列表符号、不额外缩进，层级完全由用户自己敲。
+ * 在看板代码块里按回车 / Tab 时接管缩进：
+ * - 回车只换行，不续写列表符号，并沿用「规范化之后」的本行层级；
+ * - Tab / Shift+Tab 按块内单位整级缩进、退格，避免 tab 与 2 空格混写。
+ * 层级一旦混写，第 3 层之后就会出现「看起来深一层、渲染却同层」的错位。
  */
-function handleBoardEnter(plugin, ev) {
-  if (ev.key !== 'Enter' || ev.isComposing || ev.keyCode === 229) return;
-  if (ev.shiftKey || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+function handleBoardKeys(plugin, ev) {
+  if (ev.isComposing || ev.keyCode === 229) return;
+  if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+  // 看板自己渲染出来的输入框（改卡片 / 新建卡片）里的回车和 Tab 要保持原生行为
+  const target = ev.target;
+  const tag = (target && target.tagName) || '';
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+  if (target && target.closest && target.closest('.inline-kanban-host')) return;
 
   const view = plugin.app.workspace.getActiveViewOfType(MarkdownView);
   if (!view || !view.editor) return;
-  if (!view.containerEl.contains(ev.target)) return;
+  if (!view.containerEl.contains(target)) return;
 
   const editor = view.editor;
-  if (editor.somethingSelected && editor.somethingSelected()) return;
-
   const cur = editor.getCursor();
   if (!cur || typeof cur.line !== 'number') return;
 
   const lang = boardFenceAt(editor, cur.line);
   if (lang !== 'kanban' && lang !== 'ikb') return;
 
+  if (ev.key === 'Tab') {
+    if (editor.somethingSelected && editor.somethingSelected()) return;
+    const style = styleForBlock(plugin, editor, cur.line);
+    const lineText = editor.getLine(cur.line) || '';
+    const lead = leading(lineText);
+    const level = Math.round(indentWidth(lead) / style.size);
+    const nextLead = canonicalIndent(style, ev.shiftKey ? Math.max(0, level - 1) : level + 1);
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (nextLead === lead) return;
+    editor.replaceRange(nextLead, { line: cur.line, ch: 0 }, { line: cur.line, ch: lead.length });
+    editor.setCursor({ line: cur.line, ch: Math.max(0, cur.ch + nextLead.length - lead.length) });
+    return;
+  }
+
+  if (ev.key !== 'Enter' || ev.shiftKey) return;
+  if (editor.somethingSelected && editor.somethingSelected()) return;
+
   ev.preventDefault();
   ev.stopPropagation();
 
   const lineText = editor.getLine(cur.line) || '';
   const trimmedEnd = lineText.replace(/[ \t]+$/, '').length;
-  // 只有光标在行尾时才沿用本行缩进；在行中间回车按普通换行处理
-  const indent = cur.ch >= trimmedEnd ? (lineText.match(/^[ \t]*/) || [''])[0] : '';
+  let indent = '';
+  if (cur.ch >= trimmedEnd) {
+    // 只有光标在行尾时才沿用本行缩进；顺手把混写的缩进还原成规范形式
+    const style = styleForBlock(plugin, editor, cur.line);
+    const level = Math.round(indentWidth(leading(lineText)) / style.size);
+    indent = canonicalIndent(style, level);
+  }
   editor.replaceRange('\n' + indent, { line: cur.line, ch: cur.ch });
   editor.setCursor({ line: cur.line + 1, ch: indent.length });
+}
+
+/** 当前文件里所有 kanban / ikb 代码块的行区间 */
+function boardRanges(editor) {
+  const ranges = [];
+  let open = -1;
+  let marker = '';
+  let lang = '';
+  for (let i = 0; i < editor.lineCount(); i++) {
+    const m = (editor.getLine(i) || '').match(/^[ \t]{0,3}(`{3,}|~{3,})(.*)$/);
+    if (!m) continue;
+    if (open < 0) {
+      open = i;
+      marker = m[1].charAt(0);
+      lang = m[2].trim().split(/\s+/)[0].toLowerCase();
+    } else if (m[1].charAt(0) === marker) {
+      ranges.push({ start: open, end: i, lang });
+      open = -1;
+    }
+  }
+  return ranges;
+}
+
+/** 把每个子任务行的缩进重写成「单位 × 层级」，混合缩进一键恢复正常 */
+function normalizeAllBoards(plugin, editor) {
+  const ranges = boardRanges(editor).filter((r) => r.lang === 'kanban' || r.lang === 'ikb');
+  if (!ranges.length) {
+    new Notice('当前文件里没有看板代码块');
+    return;
+  }
+
+  let changed = 0;
+  for (let r = ranges.length - 1; r >= 0; r--) {
+    const range = ranges[r];
+    const body = [];
+    for (let i = range.start + 1; i < range.end; i++) body.push(editor.getLine(i) || '');
+    const parsed = parseBoard(body.join('\n'));
+    const style = resolveStyle(plugin, parsed.style);
+
+    const depthByLine = new Map();
+    const mark = (nodes, depth) => {
+      nodes.forEach((n) => {
+        depthByLine.set(n.lineIdx, depth);
+        mark(n.children, depth + 1);
+      });
+    };
+    parsed.lanes.forEach((lane) => lane.items.forEach((it) => mark(it.children, 1)));
+    if (!depthByLine.size) continue;
+
+    const next = body.map((line, idx) => {
+      if (!depthByLine.has(idx)) return line;
+      return canonicalIndent(style, depthByLine.get(idx)) + line.slice(leading(line).length);
+    });
+    if (next.join('\n') === body.join('\n')) continue;
+
+    editor.replaceRange(next.join('\n') + '\n', { line: range.start + 1, ch: 0 }, { line: range.end, ch: 0 });
+    changed += 1;
+  }
+
+  new Notice(changed ? `已规范化 ${changed} 个看板的缩进` : '看板缩进已经是规范形式');
 }
 
 /* ------------------------------------------------------------- 插件 */
@@ -893,8 +1139,14 @@ class InlineKanbanPlugin extends Plugin {
 
     this.addSettingTab(new InlineKanbanSettingTab(this.app, this));
 
-    // 看板代码块里的回车：只换行，不自动缩进/续写列表
-    this.registerDomEvent(document, 'keydown', (ev) => handleBoardEnter(this, ev), true);
+    // 看板代码块里的回车 / Tab：只换行 + 整级缩进，不续写列表符号
+    this.registerDomEvent(document, 'keydown', (ev) => handleBoardKeys(this, ev), true);
+
+    this.addCommand({
+      id: 'normalize-indent',
+      name: '规范化当前文件里看板的缩进',
+      editorCallback: (editor) => normalizeAllBoards(this, editor),
+    });
 
     this.addCommand({
       id: 'insert-board',
@@ -931,6 +1183,14 @@ module.exports = InlineKanbanPlugin;
 module.exports.__test = {
   parseBoard,
   parseChildren,
+  detectIndentStyle,
+  indentWidth,
+  leading,
+  canonicalIndent,
+  boardRanges,
+  styleForBlock,
+  normalizeAllBoards,
+  handleBoardKeys,
   laneInsertIndex,
   moveItemLines,
   toLines,
